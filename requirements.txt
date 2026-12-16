@@ -1,0 +1,16 @@
+# Spider-Man Suit-Up AR - Python backend dependencies
+# Target: Linux, Python 3.9 - 3.13 (see README for Python version notes)
+
+# The backend auto-detects which MediaPipe API is installed:
+#  - mp.solutions (bundled models, fully offline) is used when present -
+#    this is the primary path, pinned below to the last solid release.
+#  - On newer MediaPipe (>=0.10.30, which removed the legacy API) the code
+#    transparently falls back to the Tasks API: model bundles are then
+#    downloaded once to backend/models/ (~17 MB, internet needed one time).
+mediapipe>=0.10.15,<0.10.30
+
+numpy>=1.24,<2.0
+websockets>=11.0
+# mediapipe pulls opencv-contrib-python automatically; keep it explicit so
+# users behind pinned environments get a consistent version.
+opencv-contrib-python>=4.8.0

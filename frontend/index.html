@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPIDER-OS | Real-Time Suit-Up AR</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ===================== AR STAGE (layered canvases) ===================== -->
+  <div id="stage">
+    <canvas id="videoCanvas" width="640" height="480"></canvas>   <!-- z1 camera preview -->
+    <canvas id="bgDim" width="640" height="480"></canvas>        <!-- z2 cinematic background dim (person cutout) -->
+    <canvas id="suitCanvas" width="640" height="480"></canvas>   <!-- z3 suit body overlays -->
+    <canvas id="glCanvas" width="640" height="480"></canvas>     <!-- z4 WebGL: nanotech particles, beams -->
+    <canvas id="fxCanvas" width="640" height="480"></canvas>     <!-- z5 webs, waves, charge, HUD markers -->
+    <div id="vignette"></div>
+    <div id="scanlines"></div>
+    <div id="flash"></div>
+    <div id="distort"></div>
+  </div>
+
+  <!-- ===================== HUD ===================== -->
+  <div id="hud">
+
+    <header id="topbar" class="panel">
+      <div id="brand">
+        <svg id="brandMark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <circle cx="12" cy="8" r="3" fill="#ff2b3e"/>
+          <path d="M12 11 C10 14 9 16 9.5 19 M12 11 C14 14 15 16 14.5 19" stroke="#ff2b3e" stroke-width="1.4" fill="none"/>
+          <path d="M12 12 L4 9 M12 12 L20 9 M12 14 L3 15 M12 14 L21 15" stroke="#ff2b3e" stroke-width="1.2" fill="none"/>
+        </svg>
+        <span>SPIDER<em>-OS</em></span>
+      </div>
+      <div id="statusStrip">
+        <span class="stat"><label>TRACKING</label><b id="stTracking">CONNECTING</b></span>
+        <span class="stat"><label>RENDER</label><b id="stFps">-- FPS</b></span>
+        <span class="stat"><label>CV</label><b id="stCvFps">-- FPS</b></span>
+        <span class="stat"><label>MODE</label><b id="stQuality">MEDIUM</b></span>
+      </div>
+    </header>
+
+    <!-- right side: transformation mission panel -->
+    <aside id="panelProgress" class="panel">
+      <h2>TRANSFORMATION</h2>
+      <div class="bar big"><div id="progressFill" class="fill"></div></div>
+      <ol id="stageList">
+        <li data-stage="0">NEURAL LINK</li>
+        <li data-stage="1">NANOTECH ACTIVATION</li>
+        <li data-stage="2">SUIT ASSEMBLY</li>
+        <li data-stage="3">SUIT ONLINE</li>
+      </ol>
+      <ul id="partList">
+        <li data-part="gloves">Gloves</li>
+        <li data-part="armL">Left arm</li>
+        <li data-part="armR">Right arm</li>
+        <li data-part="chest">Chest armor</li>
+        <li data-part="emblem">Spider emblem</li>
+        <li data-part="legs">Legs</li>
+        <li data-part="boots">Boots</li>
+        <li data-part="shoulders">Shoulders / neck</li>
+        <li data-part="mask">Mask</li>
+        <li data-part="lenses">Eye lenses</li>
+      </ul>
+    </aside>
+
+    <!-- left side: gesture readout -->
+    <aside id="panelGesture" class="panel">
+      <h2>GESTURE LINK</h2>
+      <div id="gestureReadout">--</div>
+      <ul class="hint">
+        <li><b>Open palm (hold)</b> - activate suit</li>
+        <li><b>Both arms raised</b> - suit-up sequence</li>
+        <li><b>Fist (hold)</b> - charge energy</li>
+        <li><b>Pointing finger</b> - shoot web</li>
+        <li><b>Both palms open</b> - particle burst</li>
+      </ul>
+    </aside>
+
+    <!-- bottom control bar -->
+    <footer id="controlbar" class="panel">
+      <button id="btnSuitUp" class="btn btn-primary">SUIT UP</button>
+      <button id="btnReset" class="btn">RESET</button>
+      <button id="btnWeb" class="btn" title="Shoot a web (or point at the camera)">WEB</button>
+      <span class="sep"></span>
+      <button id="btnSound" class="btn icon" title="Sound (M)">SND</button>
+      <button id="btnFull" class="btn icon" title="Fullscreen (F)">FS</button>
+      <button id="btnSettings" class="btn icon" title="Settings">SET</button>
+    </footer>
+
+    <!-- settings modal -->
+    <section id="settingsModal" class="hidden">
+      <div class="panel">
+        <h2>SYSTEM SETTINGS</h2>
+        <label class="row"><span>Tracking quality</span>
+          <select id="selQuality">
+            <option value="low">LOW - weakest CPUs</option>
+            <option value="medium" selected>MEDIUM - default</option>
+            <option value="high">HIGH - strong CPUs</option>
+          </select>
+        </label>
+        <label class="row"><span>Suit render quality</span>
+          <select id="selSuitQuality">
+            <option value="low">LOW - flat shading</option>
+            <option value="medium" selected>MEDIUM - webbing + gradients</option>
+            <option value="high">HIGH - fabric noise + trails</option>
+          </select>
+        </label>
+        <label class="row"><span>Particle intensity</span>
+          <input id="rngParticles" type="range" min="0" max="150" value="100">
+        </label>
+        <label class="row"><span>Camera resolution</span>
+          <select id="selResolution">
+            <option value="640x480" selected>640 x 480 (recommended)</option>
+            <option value="1280x720">1280 x 720 (optional)</option>
+          </select>
+        </label>
+        <label class="row check"><span>Gesture controls</span>
+          <input id="chkGestures" type="checkbox" checked>
+        </label>
+        <label class="row check"><span>Background segmentation</span>
+          <input id="chkSeg" type="checkbox" checked>
+        </label>
+        <div class="row right">
+          <button id="btnCloseSettings" class="btn">CLOSE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- connection splash -->
+    <div id="splash">
+      <div class="core">
+        <div class="ring"></div>
+        <div class="ring r2"></div>
+        <h1>SPIDER<span>-OS</span></h1>
+        <p id="splashText">CONNECTING TO BACKEND</p>
+        <button id="btnRetry" class="btn hidden">RETRY CONNECTION</button>
+        <div class="scan"></div>
+      </div>
+    </div>
+
+    <!-- error card -->
+    <div id="errorCard" class="hidden">
+      <div class="panel">
+        <h2 id="errTitle">SYSTEM FAULT</h2>
+        <p id="errMessage"></p>
+        <p id="errHint" class="hint-text"></p>
+        <div class="row">
+          <button id="btnErrRetry" class="btn btn-primary">RETRY</button>
+          <button id="btnErrDemo" class="btn">START DEMO MODE</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="hidden"></div>
+  </div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/gsap.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
