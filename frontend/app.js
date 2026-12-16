@@ -211,8 +211,11 @@ class App {
     if (buf.byteLength < 2 || new Uint8Array(buf, 0, 1)[0] !== 1) return;
     const blob = new Blob([new Uint8Array(buf, 1)], { type: "image/jpeg" });
     if (typeof createImageBitmap === "function") {
-      createImageBitmap(blob).then((bmp) => { this.pendingBitmap = bmp; })
-        .catch(() => this._loadViaImg(blob));
+      createImageBitmap(blob).then((bmp) => {
+        // drop any not-yet-drawn frame so bitmaps never pile up
+        if (this.pendingBitmap && this.pendingBitmap.close) this.pendingBitmap.close();
+        this.pendingBitmap = bmp;
+      }).catch(() => this._loadViaImg(blob));
     } else {
       this._loadViaImg(blob);
     }
@@ -469,7 +472,9 @@ class App {
     // 3) cinematic background (needs seg mask + stage)
     if (this.stage >= 1 && this.segEnabled) this.drawSegDim();
 
-    // 4) particles
+    // 4) particles (+ GL beam uniforms must be set BEFORE the scene renders
+    //    so the scanning beam never lags a frame behind the particles)
+    this.energy.renderGL(tNow / 1000);
     this.particles.setTargets(rig.anchors, this.stage);
     this.particles.setIntensity(this.particleIntensity * (this.stage === 1 ? 1.5 : 1.0));
     this.particles.update(dt, tNow / 1000);
@@ -499,16 +504,23 @@ class App {
     }
     this.webfx.update(dt, rig, this.latestFrame);
     this.webfx.draw(fctx);
-
-    // 7) webgl beams + per-frame energy uniforms
-    this.energy.renderGL(tNow / 1000);
   }
 
   _perfCheck() {
-    if (this.renderFps < 11 && this._fpsTime === 0 && this.controls.quality !== "low" && !this._lowWarned) {
+    if (this.renderFps < 11 && this.controls.quality !== "low" && !this._lowWarned) {
       this._lowWarned = true;
       this.toast("LOW FPS DETECTED - switching tracking to LOW. (Settings to adjust)", "warn", 4200);
       this.controls.setQuality("low");
+    }
+    if (this.cvFps > 0 && this.cvFps < 5 && this.controls.quality !== "low" && !this._cvDowngraded) {
+      // CV loop is the bottleneck on weak CPUs: drop to LOW tracking quality
+      // once instead of letting landmark updates crawl at a few FPS.
+      this._cvDowngraded = true;
+      this.toast("TRACKING CPU-BOUND - switching to LOW quality for smoother tracking", "warn", 4200);
+      this.controls.setQuality("low");
+    } else if (this.cvFps >= 9 && this._cvDowngraded && this.controls.quality === "low" && !this._lowWarned) {
+      // recovered: allow a later downgrade again if load returns
+      this._cvDowngraded = false;
     }
     if (this.cvFps > 0 && this.cvFps < 7 && !this._cvWarned) {
       this._cvWarned = true;

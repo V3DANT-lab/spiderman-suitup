@@ -194,7 +194,10 @@ class Pipeline:
                 }
                 self.hub.frame_slot.set(snap)
                 for ev in events:
-                    self.hub.push_event_threadsafe(ev)
+                    # broadcast so every connected client sees gestures;
+                    # the shared event_queue would deliver each event to
+                    # only one (random) client.
+                    self._broadcast_safe(ev)
 
             self.proc_fps = 1.0 / max(1e-3, time.time() - t0)
             elapsed = time.time() - t0

@@ -246,23 +246,54 @@ export class MaskRenderer {
     const tilt = Math.atan2(inner.y - outer.y, inner.x - outer.x);
     const w = Math.hypot(inner.x - outer.x, inner.y - outer.y) * 1.9;
     const h = Math.max(4, (top.y - bottom.y) * -1.9);
+    const hh = Math.abs(h) / 2 + 2;
     ctx.beginPath();
-    ctx.ellipse(cx - (outer.x - inner.x) * 0.12, cy - (outer.y - inner.y) * 0.12, w / 2, Math.abs(h) / 2 + 2, tilt, 0, Math.PI * 2);
+    ctx.ellipse(cx - (outer.x - inner.x) * 0.12, cy - (outer.y - inner.y) * 0.12, w / 2, hh, tilt, 0, Math.PI * 2);
 
-    const g = ctx.createLinearGradient(0, cy - h / 2, 0, cy + h / 2);
+    const g = ctx.createLinearGradient(0, cy - hh, 0, cy + hh);
     g.addColorStop(0, "#ffffff");
     g.addColorStop(0.72, "#e9f0ff");
     g.addColorStop(1, "#b9c6e0");
     ctx.fillStyle = g;
     ctx.fill();
+
+    // glossy radial sheen, biased toward the upper-outer corner
+    const sx = cx - w * 0.16, sy = cy - hh * 0.55;
+    const rg = ctx.createRadialGradient(sx, sy, 1, cx, cy, Math.max(w, hh * 2) * 0.75);
+    rg.addColorStop(0, "rgba(255,255,255,0.85)");
+    rg.addColorStop(0.45, "rgba(255,255,255,0.08)");
+    rg.addColorStop(1, "rgba(96, 116, 168, 0.38)");
+    ctx.fillStyle = rg;
+    ctx.fill();
+
+    // dark upper rim for depth
+    ctx.save();
+    ctx.clip();
+    const rim = ctx.createLinearGradient(0, cy - hh, 0, cy - hh * 0.1);
+    rim.addColorStop(0, "rgba(10, 10, 16, 0.4)");
+    rim.addColorStop(1, "rgba(10, 10, 16, 0)");
+    ctx.fillStyle = rim;
+    ctx.fillRect(cx - w, cy - hh - 2, w * 2, hh + 2);
+    ctx.restore();
+
     ctx.strokeStyle = "#0c0c10";
     ctx.lineWidth = Math.max(1.4, eyeW * 0.10);
+    ctx.stroke();
+
+    // specular glint arc
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.lineWidth = Math.max(0.8, eyeW * 0.05);
+    ctx.beginPath();
+    ctx.arc(cx - w * 0.14, cy - hh * 0.4, w * 0.26, Math.PI * 1.05, Math.PI * 1.55);
     ctx.stroke();
     // lens glow right after activation
     if (t - this._lensFlashAt < 0.8) {
       const k = 1 - (t - this._lensFlashAt) / 0.8;
       ctx.strokeStyle = "rgba(180, 220, 255, " + (0.8 * k) + ")";
       ctx.lineWidth = Math.max(2, eyeW * 0.14);
+      ctx.beginPath();
+      ctx.ellipse(cx - (outer.x - inner.x) * 0.12, cy - (outer.y - inner.y) * 0.12,
+        w / 2, hh, tilt, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();

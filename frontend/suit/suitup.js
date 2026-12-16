@@ -18,6 +18,10 @@ const BLUE = "#2456d8";
 const BLUE_DARK = "#12286e";
 const BLUE_LIGHT = "#3f74ff";
 const WEB_LINE = "rgba(58, 4, 10, 0.85)";
+const RED_HI = "rgba(255, 196, 205, 0.30)";
+const RED_LO = "rgba(64, 0, 10, 0.30)";
+const BLUE_HI = "rgba(172, 202, 255, 0.28)";
+const BLUE_LO = "rgba(5, 14, 66, 0.32)";
 
 export class SuitController {
   constructor(app) {
@@ -188,15 +192,37 @@ export class SuitController {
     // red chest section spreads from the shoulders downward
     const chestBottom = lerpPt({ x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) },
       { x: (c.x + d.x) / 2, y: Math.max(c.y, d.y) }, Math.min(1, p * 1.35));
+    const qx0 = Math.min(a.x, b.x, c.x, d.x) - rig.unit * 1.2;
+    const qx1 = Math.max(a.x, b.x, c.x, d.x) + rig.unit * 1.2;
+    const qyTop = Math.min(a.y, b.y) - rig.unit * 0.5;
+    const qyBot = Math.max(c.y, d.y) + rig.unit * 0.6;
     ctx.beginPath();
-    ctx.rect(Math.min(a.x, b.x, c.x, d.x) - rig.unit * 1.2,
-      Math.min(a.y, b.y) - rig.unit * 0.5,
-      rig.unit * 5, (chestBottom.y - Math.min(a.y, b.y)) + rig.unit * 0.6);
-    const redGrad = ctx.createLinearGradient(0, Math.min(a.y, b.y), 0, chestBottom.y);
-    redGrad.addColorStop(0, RED_LIGHT);
+    ctx.rect(qx0, qyTop, qx1 - qx0, (chestBottom.y - Math.min(a.y, b.y)) + rig.unit * 0.6);
+    const redGrad = ctx.createLinearGradient(0, qyTop, 0, chestBottom.y);
+    redGrad.addColorStop(0, "#ff5a66");
+    redGrad.addColorStop(0.45, RED_LIGHT);
     redGrad.addColorStop(1, RED);
     ctx.fillStyle = redGrad;
     ctx.fill();
+
+    // pectoral shading - two soft arcs under the shoulder line
+    if (p > 0.5) {
+      const pk = Math.min(1, (p - 0.5) / 0.5);
+      const topY = Math.min(a.y, b.y) + rig.unit * 0.34;
+      ctx.save();
+      ctx.globalAlpha *= 0.5 * pk;
+      ctx.strokeStyle = "rgba(80, 2, 12, 0.8)";
+      ctx.lineWidth = Math.max(1.2, rig.unit * 0.02);
+      ctx.lineCap = "round";
+      for (const sgn of [-1, 1]) {
+        const px = (a.x + b.x) / 2 + sgn * rig.unit * 0.17;
+        ctx.beginPath();
+        ctx.moveTo(px - sgn * rig.unit * 0.13, topY - rig.unit * 0.02);
+        ctx.quadraticCurveTo(px, topY + rig.unit * 0.2, px + sgn * rig.unit * 0.13, topY - rig.unit * 0.02);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // blue abdomen rises from the hips once the chest is mostly done
     if (p > 0.55) {
@@ -204,8 +230,53 @@ export class SuitController {
       const topY = lerpPt(chestBottom, { x: chestBottom.x, y: Math.max(c.y, d.y) }, 1 - bp).y;
       ctx.beginPath();
       ctx.rect(Math.min(a.x, c.x) - rig.unit, topY, rig.unit * 4, Math.max(c.y, d.y) - topY + rig.unit);
-      ctx.fillStyle = BLUE;
+      const blueGrad = ctx.createLinearGradient(0, topY, 0, qyBot);
+      blueGrad.addColorStop(0, BLUE_LIGHT);
+      blueGrad.addColorStop(0.4, BLUE);
+      blueGrad.addColorStop(1, BLUE_DARK);
+      ctx.fillStyle = blueGrad;
       ctx.fill();
+
+      // red/blue boundary seam
+      ctx.strokeStyle = "rgba(52, 0, 10, 0.6)";
+      ctx.lineWidth = Math.max(1.2, rig.unit * 0.022);
+      ctx.beginPath();
+      ctx.moveTo(qx0 + rig.unit * 0.4, topY);
+      ctx.quadraticCurveTo((qx0 + qx1) / 2, topY + rig.unit * 0.07, qx1 - rig.unit * 0.4, topY);
+      ctx.stroke();
+
+      // abdomen webbing - sagging horizontal lines (medium/high quality)
+      if (this.suitQuality !== "low" && bp > 0.5) {
+        const wk = Math.min(1, (bp - 0.5) / 0.5);
+        ctx.save();
+        ctx.globalAlpha *= 0.75 * wk;
+        ctx.strokeStyle = WEB_LINE;
+        ctx.lineWidth = Math.max(0.8, rig.unit * 0.014);
+        const midX = (qx0 + qx1) / 2;
+        for (let i = 1; i <= 3; i++) {
+          const yy = topY + (qyBot - topY) * (i / 4);
+          ctx.beginPath();
+          ctx.moveTo(qx0 + rig.unit * 0.5, yy);
+          ctx.quadraticCurveTo(midX, yy + rig.unit * 0.05, qx1 - rig.unit * 0.5, yy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // center sternum seam
+    if (p > 0.4) {
+      ctx.save();
+      ctx.globalAlpha *= 0.5 * Math.min(1, (p - 0.4) / 0.4);
+      ctx.strokeStyle = "rgba(60, 0, 12, 0.5)";
+      ctx.lineWidth = Math.max(0.8, rig.unit * 0.016);
+      const midX = (a.x + b.x + c.x + d.x) / 4;
+      ctx.beginPath();
+      ctx.moveTo(midX, Math.min(a.y, b.y) + rig.unit * 0.15);
+      ctx.lineTo(midX + (rig.shMid ? rig.shMid.x - midX : 0) * 0.3,
+        Math.max(c.y, d.y) - rig.unit * 0.2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // chest webbing (medium/high suit quality)
@@ -286,6 +357,23 @@ export class SuitController {
       ctx.lineTo(cxw + Math.cos(ang) * 118, cyw + Math.sin(ang) * 118);
     }
     ctx.stroke();
+
+    // fine secondary spokes (half-offset) -> diamond mesh between the mains
+    ctx.save();
+    ctx.globalAlpha *= 0.5;
+    ctx.lineWidth = 200 / unit;
+    ctx.beginPath();
+    for (let i = 0; i < spokes - 1; i++) {
+      const ang = Math.PI * (0.12 + ((i + 0.5) / (spokes - 1)) * 0.76);
+      ctx.moveTo(cxw + Math.cos(ang) * 22, cyw + Math.sin(ang) * 22);
+      ctx.lineTo(cxw + Math.cos(ang) * 108, cyw + Math.sin(ang) * 108);
+    }
+    // center medallion ring the emblem sits inside
+    ctx.moveTo(cxw + 15, cyw);
+    ctx.arc(cxw, cyw, 15, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
     for (let ring = 1; ring <= 4; ring++) {
       if (ring / 5 > progress) break;
       const rr = 30 + ring * 22;
@@ -317,11 +405,30 @@ export class SuitController {
     ctx.fill();
   }
 
+  /**
+   * Capsule with cheap cylindrical shading: a narrow highlight capsule
+   * offset toward the light (upper-left) and a shadow capsule offset the
+   * other way. Reads as rounded armor instead of a flat stroke.
+   */
+  _shadedCapsule(ctx, A, B, w1, w2, fill, hi, lo, alpha) {
+    this._capsule(ctx, A, B, w1, w2, fill);
+    const s = Math.max(w1, w2);
+    const ox = s * 0.30, oy = s * 0.30;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    this._capsule(ctx, { x: A.x - ox, y: A.y - oy }, { x: B.x - ox, y: B.y - oy },
+      w1 * 0.62, w2 * 0.62, hi);
+    this._capsule(ctx, { x: A.x + ox, y: A.y + oy }, { x: B.x + ox, y: B.y + oy },
+      w1 * 0.58, w2 * 0.58, lo);
+    ctx.restore();
+  }
+
   _arm(ctx, rig, side, shoulder, elbow, wrist, progress, t) {
     if (!shoulder || !elbow || !wrist || progress <= 0.01) return;
     if (shoulder.vis < 0.25 || elbow.vis < 0.25) return;
     const w = rig.limbW;
-    const shade = side === "R" ? 0.86 : 1.0;   // depth shading
+    const shade = side === "R" ? 0.82 : 1.0;   // depth shading
+    const red = side === "R" ? "#b91a29" : RED;
     const segs = [[shoulder, elbow], [elbow, wrist]];
     let drawn = 0;
     for (let i = 0; i < segs.length; i++) {
@@ -330,13 +437,20 @@ export class SuitController {
       const segP = Math.max(0, Math.min(1, progress * segs.length - i));
       if (segP <= 0) break;
       const tip = lerpPt(A, B, segP);
-      this._capsule(ctx, A, tip, w * (i === 0 ? 1.05 : 0.85), w * (i === 0 ? 0.9 : 0.75), RED);
+      this._shadedCapsule(ctx, A, tip,
+        w * (i === 0 ? 1.05 : 0.85), w * (i === 0 ? 0.9 : 0.75),
+        red, RED_HI, RED_LO, shade);
       if (segP >= 1 && i === 0) {
-        // close the joint gap at the elbow
+        // close the joint gap at the elbow + armor seam ring
         ctx.beginPath();
         ctx.arc(elbow.x, elbow.y, w * 0.92, 0, Math.PI * 2);
-        ctx.fillStyle = RED;
+        ctx.fillStyle = red;
         ctx.fill();
+        ctx.beginPath();
+        ctx.arc(elbow.x, elbow.y, w * 1.02, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(56, 0, 10, 0.55)";
+        ctx.lineWidth = Math.max(1, w * 0.16);
+        ctx.stroke();
       }
       // assemble front glow
       if (segP < 1 && progress < 1) {
@@ -385,6 +499,7 @@ export class SuitController {
     if (!hip || !knee || progress <= 0.01) return;
     if (hip.vis < 0.25 || knee.vis < 0.25) return;
     const w = rig.legW;
+    const blue = side === "R" ? "#1d46b8" : BLUE;
     const segs = [[hip, knee], [knee, ankle || lerpPt(knee, foot || knee, 1.25)]];
     for (let i = 0; i < segs.length; i++) {
       const [A, B] = segs[i];
@@ -392,13 +507,19 @@ export class SuitController {
       const segP = Math.max(0, Math.min(1, progress * segs.length - i));
       if (segP <= 0) break;
       const tip = lerpPt(A, B, segP);
-      this._capsule(ctx, A, tip, w * (i === 0 ? 1.0 : 0.8), w * (i === 0 ? 0.85 : 0.7), BLUE);
+      this._shadedCapsule(ctx, A, tip, w * (i === 0 ? 1.0 : 0.8), w * (i === 0 ? 0.85 : 0.7),
+        blue, BLUE_HI, BLUE_LO, 1);
       if (segP >= 1 && i === 0) {
-        // close the joint gap at the knee
+        // close the joint gap at the knee + seam ring
         ctx.beginPath();
         ctx.arc(knee.x, knee.y, w * 0.85, 0, Math.PI * 2);
-        ctx.fillStyle = BLUE;
+        ctx.fillStyle = blue;
         ctx.fill();
+        ctx.beginPath();
+        ctx.arc(knee.x, knee.y, w * 0.95, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(6, 14, 60, 0.55)";
+        ctx.lineWidth = Math.max(1, w * 0.15);
+        ctx.stroke();
       }
       if (segP < 1 && progress < 1) {
         ctx.beginPath();
@@ -432,12 +553,27 @@ export class SuitController {
       }
       const L = rig.legW * 2.1;
       const toe = { x: ankle.x + dir.x * L, y: ankle.y + dir.y * L };
-      this._capsule(ctx, ankle, toe, rig.legW * 0.72, rig.legW * 0.6, RED);
+      this._shadedCapsule(ctx, ankle, toe, rig.legW * 0.72, rig.legW * 0.6,
+        progress > 0.6 ? RED : "#a81624", RED_HI, RED_LO, 0.95);
       // darker toe cap = boot tip
       ctx.beginPath();
       ctx.arc(toe.x, toe.y, rig.legW * 0.5, 0, Math.PI * 2);
       ctx.fillStyle = RED_DARK;
       ctx.fill();
+      // sole: thin dark capsule along the bottom edge of the boot
+      const sox = dir.x * rig.legW * 0.2, soy = rig.legW * 0.48;
+      this._capsule(ctx,
+        { x: ankle.x + sox, y: ankle.y + soy },
+        { x: toe.x + sox * 0.6, y: toe.y + soy * 0.6 },
+        rig.legW * 0.34, rig.legW * 0.26, "#5e0a14");
+      // ankle cuff ring
+      if (progress > 0.5) {
+        ctx.beginPath();
+        ctx.arc(ankle.x, ankle.y, rig.legW * 0.95, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(60, 0, 10, 0.6)";
+        ctx.lineWidth = Math.max(1, rig.legW * 0.14);
+        ctx.stroke();
+      }
     }
   }
 
@@ -455,6 +591,12 @@ export class SuitController {
       ctx.fill();
       ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
       ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // outer armor rim
+      ctx.strokeStyle = "rgba(48, 0, 10, 0.5)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r * 1.14, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -485,17 +627,25 @@ export class SuitController {
         ctx.arc(palm.x, palm.y, r, 0, Math.PI * 2);
         ctx.fillStyle = RED;
         ctx.fill();
-        // finger capsules (real finger positions)
-        const fingers = [[1, 4], [5, 8], [9, 12], [13, 16], [17, 20]];
-        ctx.strokeStyle = RED;
-        ctx.lineWidth = r * 0.42;
-        for (const [a, b] of fingers) {
-          if (!pts[a] || !pts[b]) continue;
-          const tip = { x: palm.x + (pts[b].x - palm.x) * 0.82, y: palm.y + (pts[b].y - palm.y) * 0.82 };
+        // articulated finger capsules along the real landmark chains
+        const chains = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12],
+          [13, 14, 15, 16], [17, 18, 19, 20]];
+        for (const ch of chains) {
+          const q = ch.map((i) => pts[i]);
+          if (q.some((p) => !p)) continue;
+          // start slightly inside the palm so fingers merge into the glove
+          const s = { x: palm.x + (q[0].x - palm.x) * 0.3, y: palm.y + (q[0].y - palm.y) * 0.3 };
+          this._capsule(ctx, s, q[1], r * 0.36, r * 0.32, RED);
+          this._capsule(ctx, q[1], q[2], r * 0.32, r * 0.27, RED);
+          this._capsule(ctx, q[2], q[3], r * 0.27, r * 0.21, RED_DARK);
+        }
+        // knuckle shading dots
+        ctx.fillStyle = "rgba(70, 0, 10, 0.35)";
+        for (const i of [5, 9, 13, 17]) {
+          if (!pts[i]) continue;
           ctx.beginPath();
-          ctx.moveTo(palm.x + (pts[a].x - palm.x) * 0.25, palm.y + (pts[a].y - palm.y) * 0.25);
-          ctx.lineTo(tip.x, tip.y);
-          ctx.stroke();
+          ctx.arc(pts[i].x, pts[i].y, r * 0.14, 0, Math.PI * 2);
+          ctx.fill();
         }
         // wrist band
         ctx.save();
